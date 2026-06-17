@@ -1,0 +1,15 @@
+# GitOps state of record for pdf-service.
+#
+# This file is the single source of truth for WHAT is deployed. CI overwrites
+# image.tag on every push to main (.github/workflows/ci.yaml), commits it, and
+# Argo CD reconciles the cluster to match. To roll back, `git revert` the CI
+# commit — no kubectl, no pipeline re-run.
+#
+# Layered on top of the chart's own values.yaml by the Argo Application
+# (see application.yaml). Put environment-specific overrides here.
+image:
+  # Bootstrap note: this SHA currently exists on Docker Hub. The first GHCR
+  # image is produced the next time CI runs on main; until then, either let CI
+  # run once or `docker pull docker.io/dtacci/pdf-service:<sha>` and re-push to
+  # ghcr.io/dtacci/pdf-service:<sha>.
+  tag: b83c8bc591300ff4926617e7001a852eb3ed8812

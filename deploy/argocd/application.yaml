@@ -1,0 +1,36 @@
+# Argo CD Application — the GitOps registration for pdf-service.
+#
+# Multi-source: source #1 is the Helm chart; source #2 (ref: values) exposes the
+# repo root as $values so the chart can read deploy/argocd/values.yaml, which
+# lives OUTSIDE the chart dir. This keeps deploy state (the image tag CI bumps)
+# separate from the chart itself.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pdf-service
+  namespace: argocd
+  # Keeps the app from being pruned if the namespace is swept.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/dtacci/pdf-processing-service.git
+      targetRevision: main
+      path: deploy/helm/pdf-service
+      helm:
+        valueFiles:
+          - $values/deploy/argocd/values.yaml
+    - repoURL: https://github.com/dtacci/pdf-processing-service.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: pdf-pro-k8s
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true        # reverts manual kubectl drift back to git within seconds
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true

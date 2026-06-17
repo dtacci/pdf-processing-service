@@ -1,8 +1,11 @@
 replicaCount: 2
 
 image:
-  repository: docker.io/dtacci/pdf-service
-  # Deploy by immutable git-SHA tag (set by the pipeline: --set image.tag=$GIT_SHA).
+  # GHCR, not Docker Hub: native GitHub Actions auth and no pull/list rate
+  # limits (the throttling that broke the old Harness tag-fetch can't happen).
+  repository: ghcr.io/dtacci/pdf-service
+  # Deploy by immutable git-SHA tag. Under GitOps, CI writes the tag into
+  # deploy/argocd/values.yaml and Argo CD reconciles — see that file.
   # Never ":latest" — canary/rollback requires two distinguishable versions.
   tag: ""            # defaults to .Chart.AppVersion if empty
   # Optional: pin by digest for full immutability (--set image.digest=sha256:...).
@@ -73,3 +76,20 @@ serviceMonitor:
   enabled: false
   interval: 15s
   path: /metrics
+
+# Progressive delivery via Argo Rollouts. When enabled, the workload is a
+# Rollout (canary) instead of a plain Deployment. Set to false on clusters
+# without the Argo Rollouts controller to fall back to a Deployment.
+rollout:
+  enabled: true
+  canary:
+    # Mirrors the old Harness canary: shift 1 of 2 pods, hold, then promote.
+    # `pause: {}` (no duration) would instead wait for a manual promotion.
+    steps:
+      - setWeight: 50
+      - pause:
+          duration: 30s
+  # Metric-gated verification (off by default — needs Prometheus + serviceMonitor).
+  analysis:
+    enabled: false
+    prometheusAddress: http://prometheus-operated.monitoring.svc:9090

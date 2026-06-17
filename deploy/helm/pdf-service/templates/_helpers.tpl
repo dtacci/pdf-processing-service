@@ -28,3 +28,58 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ .Values.image.repository }}:{{ $tag }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Shared pod template. Identical for the Deployment and the Argo Rollout, so it
+lives here once. Include under a `template:` key with `nindent 4`:
+    template:
+      {{- include "pdf-service.podTemplate" . | nindent 4 }}
+*/}}
+{{- define "pdf-service.podTemplate" -}}
+metadata:
+  labels:
+    {{- include "pdf-service.labels" . | nindent 4 }}
+spec:
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: {{ .Chart.Name }}
+      image: {{ include "pdf-service.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext:
+        {{- toYaml .Values.containerSecurityContext | nindent 8 }}
+      ports:
+        - name: http
+          containerPort: 8000
+      env:
+        - name: PORT
+          value: "8000"
+        - name: APP_VERSION
+          value: {{ .Values.appVersion | default (.Values.image.tag | default .Chart.AppVersion) | quote }}
+      startupProbe:
+        httpGet:
+          path: {{ .Values.probes.startup.path }}
+          port: http
+        failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+        periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+      livenessProbe:
+        httpGet:
+          path: {{ .Values.probes.liveness.path }}
+          port: http
+        initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+        periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+      readinessProbe:
+        httpGet:
+          path: {{ .Values.probes.readiness.path }}
+          port: http
+        periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+      resources:
+        {{- toYaml .Values.resources | nindent 8 }}
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    # readOnlyRootFilesystem is true, so give the process a writable /tmp.
+    - name: tmp
+      emptyDir: {}
+{{- end -}}
