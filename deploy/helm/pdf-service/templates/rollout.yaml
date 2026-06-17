@@ -1,0 +1,30 @@
+{{- if .Values.rollout.enabled }}
+# Argo Rollout — drop-in superset of a Deployment that adds progressive
+# delivery. Same pod template as the Deployment (shared helper); the only extra
+# is `strategy.canary`. Requires the Argo Rollouts controller in the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ include "pdf-service.fullname" . }}
+  labels:
+    {{- include "pdf-service.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "pdf-service.selectorLabels" . | nindent 6 }}
+  template:
+    {{- include "pdf-service.podTemplate" . | nindent 4 }}
+  strategy:
+    canary:
+      # Steps are values-driven so the rollout shape is config, not code.
+      # Default mirrors the old Harness canary (1 of 2 pods, then promote).
+      # To gate on metrics once Prometheus is wired, add an analysis step:
+      #   - analysis:
+      #       templates:
+      #         - templateName: {{ include "pdf-service.fullname" . }}-success-rate
+      steps:
+        {{- toYaml .Values.rollout.canary.steps | nindent 8 }}
+{{- end }}

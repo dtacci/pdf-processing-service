@@ -1,0 +1,31 @@
+{{- if .Values.rollout.analysis.enabled }}
+# Canary verification gate (the GitOps equivalent of Harness "Continuous
+# Verification"). Argo Rollouts runs this during the canary when a step
+# references it via `- analysis: {templates: [{templateName: ...}]}`. If the
+# success rate falls below the threshold, the rollout aborts and self-rolls back.
+#
+# Disabled by default: needs the Prometheus Operator + this chart's
+# serviceMonitor.enabled=true so /metrics is scraped.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ include "pdf-service.fullname" . }}-success-rate
+  labels:
+    {{- include "pdf-service.labels" . | nindent 4 }}
+spec:
+  metrics:
+    - name: success-rate
+      interval: 30s
+      count: 3                       # three samples, 30s apart
+      successCondition: "result[0] >= 0.95"
+      failureLimit: 1
+      provider:
+        prometheus:
+          address: {{ .Values.rollout.analysis.prometheusAddress | quote }}
+          # NOTE: verify the metric + label names against the app's actual
+          # /metrics output (prometheus-fastapi-instrumentator) before enabling.
+          query: |
+            sum(rate(http_requests_total{service="{{ include "pdf-service.fullname" . }}",status!~"5.."}[1m]))
+            /
+            sum(rate(http_requests_total{service="{{ include "pdf-service.fullname" . }}"}[1m]))
+{{- end }}
